@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>บ้านของเรา • Stock</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#202124;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{max-width:1050px;margin:auto;padding:18px}.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:15px}
+h1{font-size:25px;margin:0}.muted{color:#73777d;font-size:13px}.tabs{display:flex;gap:7px;overflow:auto;margin-bottom:14px}
+button{border:0;border-radius:11px;padding:10px 14px;background:#222;color:white;font-weight:600;cursor:pointer}.ghost{background:#e9ebef;color:#222}.danger{background:#d33}.tiny{padding:6px 9px;font-size:12px}
+.card{background:#fff;border-radius:17px;padding:16px;margin-bottom:13px;box-shadow:0 2px 10px #00000009}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{padding:14px}.num{font-size:26px;font-weight:750}
+.controls{display:flex;gap:8px;flex-wrap:wrap}.controls input,.controls select{flex:1;min-width:170px}
+input,select{border:1px solid #d8dbe0;border-radius:10px;padding:10px;background:#fff;width:100%}label{display:block;font-size:12px;color:#666;margin-bottom:5px}
+.formgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;padding:15px;z-index:5}.modalbox{background:#fff;border-radius:18px;padding:18px;width:min(560px,100%);max-height:90vh;overflow:auto}
+table{width:100%;border-collapse:collapse}th,td{padding:10px 7px;border-bottom:1px solid #eee;text-align:left;font-size:14px}.badge{display:inline-block;border-radius:99px;padding:4px 8px;font-size:11px;font-weight:700}.ok{background:#e8f7ed;color:#16733a}.low{background:#fff3d6;color:#875700}.out{background:#ffe3e6;color:#a51d2d}
+.itemname{font-weight:700}.sub{font-size:12px;color:#777;margin-top:2px}.actions{display:flex;gap:5px;flex-wrap:wrap}
+#login{max-width:430px;margin:70px auto}.hidden{display:none!important}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}.formgrid{grid-template-columns:1fr 1fr}th:nth-child(3),td:nth-child(3){display:none}.app{padding:11px}.top h1{font-size:21px}}
+</style></head><body>
+
+<div id="login" class="card hidden">
+<h1>🏠 บ้านของเรา</h1><p class="muted">เข้าสู่ระบบเพื่อใช้สต็อกเดียวกันทุกอุปกรณ์</p>
+<label>อีเมล</label><input id="email"><br><br><label>รหัสผ่าน</label><input id="password" type="password"><br><br>
+<div class="actions"><button onclick="signIn()">เข้าสู่ระบบ</button><button class="ghost" onclick="signUp()">สมัครบัญชี</button></div>
+<p id="loginMsg" class="muted"></p>
+</div>
+
+<div id="app" class="app hidden">
+<div class="top"><div><h1>🏠 บ้านของเรา</h1><div class="muted">คลังของใช้ในบ้าน</div></div><div class="actions"><button class="ghost tiny" onclick="openModal()">＋ เพิ่มของ</button><button class="ghost tiny" onclick="signOut()">ออก</button></div></div>
+<div class="tabs"><button onclick="tab('stock')">📦 สต็อก</button><button class="ghost" onclick="tab('buy')">🛒 ต้องซื้อ</button><button class="ghost" onclick="tab('history')">🕘 ประวัติ</button></div>
+
+<section id="stock">
+<div class="stats"><div class="card stat"><div class="muted">ทั้งหมด</div><div class="num" id="all">0</div></div><div class="card stat"><div class="muted">ปกติ</div><div class="num" id="normal">0</div></div><div class="card stat"><div class="muted">ใกล้หมด</div><div class="num" id="low">0</div></div><div class="card stat"><div class="muted">หมดแล้ว</div><div class="num" id="out">0</div></div></div>
+<div class="card"><div class="controls"><input id="search" placeholder="🔍 ค้นหาสินค้า..." oninput="render()"><select id="cat" onchange="render()"><option value="">ทุกหมวดหมู่</option></select></div></div>
+<div class="card"><div id="items"></div></div>
+</section>
+
+<section id="buy" class="hidden"><div class="card"><h2>🛒 ต้องซื้อ</h2><div id="buyList"></div></div></section>
+<section id="history" class="hidden"><div class="card"><h2>🕘 ประวัติ</h2><div id="historyList"></div></div></section>
+</div>
+
+<div id="modal" class="modal"><div class="modalbox">
+<h2 id="modalTitle">เพิ่มสินค้า</h2><div class="formgrid">
+<div><label>ชื่อสินค้า</label><input id="fName" placeholder="ทิชชู่"></div>
+<div><label>หมวดหมู่</label><input id="fCat" placeholder="ของใช้ในบ้าน"></div>
+<div><label>หน่วย</label><input id="fUnit" placeholder="แพ็ก"></div>
+<div><label>จำนวนปัจจุบัน</label><input id="fQty" type="number" min="0" value="0"></div>
+<div><label>ขั้นต่ำที่ควรมี</label><input id="fMin" type="number" min="0" value="1"></div>
+<div><label>จำนวนที่ควรซื้อเพิ่ม</label><input id="fBuy" type="number" min="0" value="1"></div></div><br>
+<div class="actions"><button onclick="saveItem()">บันทึก</button><button class="ghost" onclick="closeModal()">ยกเลิก</button></div></div></div>
+
+<script>
+let db,user,items=[],hist=[],editId=null;
+const C='hs_config';
+function msg(x){loginMsg.textContent=x}
+async function boot(){
+ const c=localStorage.getItem(C);
+ if(!c){alert('ต้องตั้งค่า Supabase ก่อน');return}
+ const o=JSON.parse(c);db=supabase.createClient(o.url,o.key);
+ const {data:{session}}=await db.auth.getSession();
+ if(session){user=session.user;showApp();load()}else showLogin();
+ db.auth.onAuthStateChange((_e,s)=>{if(s){user=s.user;showApp();load()}else showLogin()})
+}
+function showLogin(){login.classList.remove('hidden');app.classList.add('hidden')}
+function showApp(){login.classList.add('hidden');app.classList.remove('hidden')}
+async function signIn(){const r=await db.auth.signInWithPassword({email:email.value,password:password.value});if(r.error)msg(r.error.message)}
+async function signUp(){const r=await db.auth.signUp({email:email.value,password:password.value});if(r.error)msg(r.error.message);else msg('สมัครแล้ว หากเปิดยืนยันอีเมล ให้เช็กอีเมลก่อนเข้าสู่ระบบ')}
+async function signOut(){await db.auth.signOut()}
+async function load(){
+ let a=await db.from('stock_items').select('*').eq('user_id',user.id).order('name');if(a.error)return alert(a.error.message);items=a.data||[];
+ let h=await db.from('stock_history').select('*').eq('user_id',user.id).order('created_at',{ascending:false}).limit(150);if(h.error)return alert(h.error.message);hist=h.data||[];render();
+}
+function status(i){if(i.quantity===0)return['out','หมดแล้ว'];if(i.quantity<=i.min_quantity)return['low','ใกล้หมด'];return['ok','ปกติ']}
+function render(){
+ const q=(search.value||'').toLowerCase(), c=cat.value;
+ const cats=[...new Set(items.map(i=>i.category||'ทั่วไป'))].sort();cat.innerHTML='<option value="">ทุกหมวดหมู่</option>'+cats.map(x=>`<option ${x===c?'selected':''}>${esc(x)}</option>`).join('');
+ all.textContent=items.length;normal.textContent=items.filter(i=>status(i)[0]=='ok').length;low.textContent=items.filter(i=>status(i)[0]=='low').length;out.textContent=items.filter(i=>status(i)[0]=='out').length;
+ const list=items.filter(i=>(!q||i.name.toLowerCase().includes(q))&&(!c||(i.category||'ทั่วไป')===c));
+ itemsDiv(list);
+ const need=items.filter(i=>i.quantity<=i.min_quantity);
+ buyList.innerHTML=need.length?`<table><tr><th>สินค้า</th><th>เหลือ</th><th>ควรซื้อ</th><th></th></tr>${need.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.quantity} ${esc(i.unit)}</td><td><b>${i.buy_quantity} ${esc(i.unit)}</b></td><td><button class="tiny" onclick="restock('${i.id}')">เติม</button></td></tr>`).join('')}</table>`:'🎉 ไม่มีของที่ต้องซื้อ';
+ historyList.innerHTML=hist.length?`<table><tr><th>เวลา</th><th>สินค้า</th><th>เปลี่ยน</th><th>เหลือ</th></tr>${hist.map(h=>`<tr><td>${new Date(h.created_at).toLocaleString('th-TH')}</td><td>${esc(h.item_name)}</td><td>${h.delta>0?'+':''}${h.delta}</td><td>${h.quantity_after}</td></tr>`).join('')}</table>`:'ยังไม่มีประวัติ';
+}
+function itemsDiv(list){items.innerHTML=list.length?`<table><tr><th>สินค้า</th><th>คงเหลือ</th><th>สถานะ</th><th>จัดการ</th></tr>${list.map(i=>{let [cl,st]=status(i);return `<tr><td><div class=itemname>${esc(i.name)}</div><div class=sub>${esc(i.category||'ทั่วไป')} · ${esc(i.unit)}</div></td><td><b>${i.quantity}</b> ${esc(i.unit)}</td><td><span class="badge ${cl}">${st}</span></td><td><div class=actions><button class=tiny onclick="adjust('${i.id}',-1)">−1</button><button class=tiny onclick="adjust('${i.id}',1)">+1</button><button class="tiny ghost" onclick="adjustAsk('${i.id}')">จำนวน</button><button class="tiny ghost" onclick="editItem('${i.id}')">แก้</button><button class="tiny danger" onclick="del('${i.id}')">ลบ</button></div></td></tr>`}).join('')}</table>`:'ยังไม่มีสินค้าตามที่ค้นหา'}
+async function adjust(id,d){const i=items.find(x=>x.id===id);let q=Math.max(0,i.quantity+d);await updateQty(i,q,d)}
+async function adjustAsk(id){const i=items.find(x=>x.id===id);let n=prompt('ใส่จำนวนที่จะตัดออก (ใช้เลขติดลบได้ เช่น -3):','1');if(n===null)return;let d=parseInt(n);if(!Number.isFinite(d))return;await updateQty(i,Math.max(0,i.quantity+d),d)}
+async function updateQty(i,q,d){let r=await db.from('stock_items').update({quantity:q,updated_at:new Date().toISOString()}).eq('id',i.id).eq('user_id',user.id);if(r.error)return alert(r.error.message);await db.from('stock_history').insert({user_id:user.id,item_id:i.id,item_name:i.name,delta:d,quantity_after:q});load()}
+async function restock(id){const i=items.find(x=>x.id===id);if(i.buy_quantity<=0)return alert('ตั้งจำนวนที่ควรซื้อเพิ่มก่อน');await updateQty(i,i.quantity+i.buy_quantity,i.buy_quantity)}
+function openModal(id=null){editId=id;modal.style.display='flex';if(id){let i=items.find(x=>x.id===id);modalTitle.textContent='แก้ไขสินค้า';fName.value=i.name;fCat.value=i.category||'';fUnit.value=i.unit;fQty.value=i.quantity;fMin.value=i.min_quantity;fBuy.value=i.buy_quantity}else{modalTitle.textContent='เพิ่มสินค้า';fName.value=fCat.value='';fUnit.value='ชิ้น';fQty.value=0;fMin.value=1;fBuy.value=1}}
+function closeModal(){modal.style.display='none'}
+async function saveItem(){let d={name:fName.value.trim(),category:fCat.value.trim(),unit:fUnit.value.trim()||'ชิ้น',quantity:+fQty.value||0,min_quantity:+fMin.value||0,buy_quantity:+fBuy.value||0,user_id:user.id};if(!d.name)return alert('กรอกชื่อสินค้า');let r=editId?await db.from('stock_items').update(d).eq('id',editId).eq('user_id',user.id):await db.from('stock_items').insert(d);if(r.error)return alert(r.error.message);closeModal();load()}
+function editItem(id){openModal(id)}
+async function del(id){if(!confirm('ลบสินค้านี้?'))return;await db.from('stock_items').delete().eq('id',id).eq('user_id',user.id);load()}
+function tab(x){['stock','buy','history'].forEach(k=>document.getElementById(k).classList.toggle('hidden',k!==x))}
+function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}
+const itemsEl=document.getElementById('items');function itemsDiv(x){itemsEl.innerHTML=x.length?`<table><tr><th>สินค้า</th><th>คงเหลือ</th><th>สถานะ</th><th>จัดการ</th></tr>${x.map(i=>{let [cl,st]=status(i);return `<tr><td><div class=itemname>${esc(i.name)}</div><div class=sub>${esc(i.category||'ทั่วไป')} · ${esc(i.unit)}</div></td><td><b>${i.quantity}</b> ${esc(i.unit)}</td><td><span class="badge ${cl}">${st}</span></td><td><div class=actions><button class=tiny onclick="adjust('${i.id}',-1)">−1</button><button class=tiny onclick="adjust('${i.id}',1)">+1</button><button class="tiny ghost" onclick="adjustAsk('${i.id}')">จำนวน</button><button class="tiny ghost" onclick="editItem('${i.id}')">แก้</button><button class="tiny danger" onclick="del('${i.id}')">ลบ</button></div></td></tr>`}).join('')}</table>`:'ยังไม่มีสินค้าตามที่ค้นหา'}
+</script></body></html>
